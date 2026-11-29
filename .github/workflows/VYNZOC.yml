@@ -43,11 +43,17 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Validate Supabase Functions Syntax
+      - name: Find & Validate Supabase Functions
         run: |
-          if [ -d "vynzo420work" ]; then cd vynzo420work; fi
-          deno check --no-lock --no-check=remote backend/supabase/functions/vynzo-ai/index.ts
-          deno check --no-lock --no-check=remote backend/supabase/functions/vynzo-turn-credentials/index.ts
+          FILES=$(find . -path "*/supabase/functions/*/index.ts")
+          if [ -z "$FILES" ]; then
+            echo "No Supabase Edge Functions found in repository yet."
+            exit 0
+          fi
+          for f in $FILES; do
+            echo "Checking $f..."
+            deno check --no-lock --no-check=remote "$f"
+          done
 
   android-build:
     name: Build Vynzo Android App
@@ -72,9 +78,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Find & Build Android Project
         run: |
-          if [ -d "vynzo420work" ]; then cd vynzo420work; fi
+          BUILD_FILE=$(find . -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "No Android project (settings.gradle.kts) found in repository yet. Make sure you pushed the app files!"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Found Android project in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ -f "gradlew" ]; then
             chmod +x gradlew
             ./gradlew assembleDebug --stacktrace
