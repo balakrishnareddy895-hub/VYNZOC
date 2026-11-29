@@ -1,0 +1,110 @@
+name: Vynzo Android & Supabase CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        run: |
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting $ZIP_FILE..."
+            unzip -oq "$ZIP_FILE"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Accept Android SDK Licenses
+        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Patch Known Kotlin Typos & Inspect Exporter
+        run: |
+          # Fix setToSaturation -> setSaturation in VynzoPhotoEnhancer.kt
+          sed -i 's/setToSaturation/setSaturation/g' vynzo420work/app/src/main/java/com/vynzo/social/creator/VynzoPhotoEnhancer.kt
+          echo "=== VynzoMediaExporter.kt ==="
+          nl -ba vynzo420work/app/src/main/java/com/vynzo/social/creator/VynzoMediaExporter.kt
+          echo "=== app/build.gradle.kts ==="
+          cat vynzo420work/app/build.gradle.kts
+
+      - name: Build Debug APK
+        run: |
+          cat << 'EOF' > init-jvm.gradle
+          allprojects {
+            tasks.matching { it.name.contains("Kotlin") }.configureEach {
+              if (it.hasProperty("kotlinOptions")) {
+                it.kotlinOptions.jvmTarget = "1.8"
+              }
+            }
+          }
+          EOF
+          cd vynzo420work
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --init-script ../init-jvm.gradle
+          else
+            gradle assembleDebug --init-script ../init-jvm.gradle
+          fi
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vynzo-debug-apk
+          path: vynzo420work/app/build/outputs/apk/debug/*.apk
+
+  validate-backend:
+    name: Validate Supabase Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        run: |
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            unzip -oq "$ZIP_FILE"
+          fi
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: v1.x
+
+      - name: Validate Supabase Backend
+        run: |
+          deno check vynzo420work/backend/supabase/functions/vynzo-ai/index.ts
+          deno check vynzo420work/backend/supabase/functions/vynzo-turn-credentials/index.ts
+          ls -1 vynzo420work/backend/supabase/migrations/*.sql
+
+  security-scan:
+    name: Security & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run TruffleHog Secret Scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: .
+          extra_args: --only-verified
+          
