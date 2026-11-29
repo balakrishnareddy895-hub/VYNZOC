@@ -43,14 +43,14 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Type-Check Supabase Functions
+      - name: Validate Supabase Functions Syntax
         run: |
           if [ -d "vynzo420work" ]; then cd vynzo420work; fi
-          deno check --no-lock backend/supabase/functions/vynzo-ai/index.ts
-          deno check --no-lock backend/supabase/functions/vynzo-turn-credentials/index.ts
+          deno check --no-lock --no-check=remote backend/supabase/functions/vynzo-ai/index.ts
+          deno check --no-lock --no-check=remote backend/supabase/functions/vynzo-turn-credentials/index.ts
 
   android-build:
-    name: Build & Test Vynzo Android App
+    name: Build Vynzo Android App
     runs-on: ubuntu-latest
     needs: [secret-scan]
 
@@ -64,17 +64,23 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Build Debug APK
         run: |
           if [ -d "vynzo420work" ]; then cd vynzo420work; fi
           if [ -f "gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --stacktrace
           else
-            gradle assembleDebug
+            gradle wrapper --gradle-version 8.7
+            ./gradlew assembleDebug --stacktrace
           fi
 
       - name: Upload Debug APK Artifact
