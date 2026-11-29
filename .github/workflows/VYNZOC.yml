@@ -76,13 +76,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
       - name: Find & Build Android Project
         run: |
           BUILD_FILE=$(find . -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
           if [ -z "$BUILD_FILE" ]; then
-            echo "No Android project (settings.gradle.kts) found in repository yet. Make sure you pushed the app files!"
+            echo "ERROR: settings.gradle.kts not found! Current files in repo:"
+            ls -la
             exit 1
           fi
           PROJECT_DIR=$(dirname "$BUILD_FILE")
@@ -92,7 +93,7 @@ jobs:
             chmod +x gradlew
             ./gradlew assembleDebug --stacktrace
           else
-            gradle wrapper --gradle-version 8.7
+            gradle wrapper --gradle-version 8.9
             ./gradlew assembleDebug --stacktrace
           fi
 
